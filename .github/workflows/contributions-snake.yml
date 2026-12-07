@@ -29,7 +29,7 @@ jobs:
           github_user_name: hmk8386
           outputs: dist/contributions-snake.svg
 
-      - name: Publish Snake
+      - name: Keep daily commit streak on main
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
@@ -39,31 +39,19 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
 
-          AUTHOR_NAME="hmk8386"
-          AUTHOR_EMAIL="338995609+hmk8386@users.noreply.github.com"
-          AUTHOR="${AUTHOR_NAME} <${AUTHOR_EMAIL}>"
+          AUTHOR="hmk8386 <338995609+hmk8386@users.noreply.github.com>"
 
-          git fetch origin output
-          git switch output
+          # Keep the local branch in sync in case main moved during the run.
+          git pull --rebase origin main
 
-          mkdir -p /tmp/snake
-          cp dist/contributions-snake.svg /tmp/snake/contributions-snake.svg
-          cp /tmp/snake/contributions-snake.svg contributions-snake.svg
-
-          git add contributions-snake.svg
-
-          if git diff --cached --quiet; then
-            echo "No snake changes to commit"
-          else
-            git commit --author="${AUTHOR}" -m "Update contribution snake"
-          fi
-
-          # Guarantee at least 5 commits per day (UTC) on the output branch.
           TARGET_COMMITS=5
           TODAY="$(date -u +%Y-%m-%d)"
-          COUNT="$(git rev-list --count --since="${TODAY}T00:00:00Z" HEAD)"
+          COUNT="$(git rev-list --count \
+            --since="${TODAY}T00:00:00Z" \
+            --committer="github-actions" \
+            HEAD)"
 
-          echo "Commits today (${TODAY}): ${COUNT} / target ${TARGET_COMMITS}"
+          echo "Commits by github-actions[bot] today (${TODAY}): ${COUNT} / target ${TARGET_COMMITS}"
 
           if [ "${COUNT}" -lt "${TARGET_COMMITS}" ]; then
             NEEDED=$((TARGET_COMMITS - COUNT))
@@ -75,6 +63,37 @@ jobs:
               git commit --author="${AUTHOR}" \
                 -m "chore: daily activity ${TODAY} #${i}"
             done
+
+            git push origin main
+          else
+            echo "Already ${COUNT} commits today, nothing to add"
           fi
 
+      - name: Publish Snake
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+
+          # Committer = github-actions[bot], Author = hmk8386
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
+          AUTHOR="hmk8386 <338995609+hmk8386@users.noreply.github.com>"
+
+          mkdir -p /tmp/snake
+          cp dist/contributions-snake.svg /tmp/snake/contributions-snake.svg
+
+          git fetch origin output
+          git switch output
+
+          cp /tmp/snake/contributions-snake.svg contributions-snake.svg
+          git add contributions-snake.svg
+
+          if git diff --cached --quiet; then
+            echo "No snake changes to commit"
+            exit 0
+          fi
+
+          git commit --author="${AUTHOR}" -m "Update contribution snake"
           git push origin output
