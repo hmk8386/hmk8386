@@ -27,9 +27,9 @@ jobs:
         uses: Platane/snk/svg-only@v3
         with:
           github_user_name: hmk8386
-          outputs: dist/contributions-snake.svg
+          outputs: contributions-snake.svg
 
-      - name: Keep daily commit streak on main
+      - name: Commit snake and daily activity on main
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
@@ -41,59 +41,54 @@ jobs:
 
           AUTHOR="hmk8386 <338995609+hmk8386@users.noreply.github.com>"
 
-          # Keep the local branch in sync in case main moved during the run.
-          git pull --rebase origin main
-
           TARGET_COMMITS=5
           TODAY="$(date -u +%Y-%m-%d)"
+
           COUNT="$(git rev-list --count \
             --since="${TODAY}T00:00:00Z" \
             --committer="github-actions" \
             HEAD)"
 
-          echo "Commits by github-actions[bot] today (${TODAY}): ${COUNT} / target ${TARGET_COMMITS}"
+          # Compare the freshly generated snake with the committed one,
+          # ignoring the marker comment we add to force a file change.
+          git show HEAD:contributions-snake.svg > /tmp/committed-snake.svg 2>/dev/null || true
 
-          if [ "${COUNT}" -lt "${TARGET_COMMITS}" ]; then
-            NEEDED=$((TARGET_COMMITS - COUNT))
-
-            for i in $(seq 1 "${NEEDED}"); do
-              printf '%s daily-commit %s/%s\n' \
-                "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "${i}" "${NEEDED}" >> activity.log
-              git add activity.log
-              git commit --author="${AUTHOR}" \
-                -m "chore: daily activity ${TODAY} #${i}"
-            done
-
-            git push origin main
-          else
-            echo "Already ${COUNT} commits today, nothing to add"
+          SNAKE_CHANGED=0
+          if ! python3 .github/scripts/snake_tool.py diff \
+            contributions-snake.svg /tmp/committed-snake.svg; then
+            SNAKE_CHANGED=1
           fi
 
-      - name: Publish Snake
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: |
-          set -euo pipefail
+          NEEDED=$((TARGET_COMMITS - COUNT))
+          if [ "${NEEDED}" -lt 0 ]; then
+            NEEDED=0
+          fi
 
-          # Committer = github-actions[bot], Author = hmk8386
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          COMMITS="${NEEDED}"
+          if [ "${SNAKE_CHANGED}" -eq 1 ] && [ "${COMMITS}" -eq 0 ]; then
+            COMMITS=1
+          fi
 
-          AUTHOR="hmk8386 <338995609+hmk8386@users.noreply.github.com>"
+          echo "Commits by github-actions[bot] today (${TODAY}): ${COUNT} / target ${TARGET_COMMITS}"
+          echo "Snake changed: ${SNAKE_CHANGED}, commits to create: ${COMMITS}"
 
-          mkdir -p /tmp/snake
-          cp dist/contributions-snake.svg /tmp/snake/contributions-snake.svg
-
-          git fetch origin output
-          git switch output
-
-          cp /tmp/snake/contributions-snake.svg contributions-snake.svg
-          git add contributions-snake.svg
-
-          if git diff --cached --quiet; then
-            echo "No snake changes to commit"
+          if [ "${COMMITS}" -eq 0 ]; then
+            echo "Nothing to commit"
             exit 0
           fi
 
-          git commit --author="${AUTHOR}" -m "Update contribution snake"
-          git push origin output
+          for i in $(seq 1 "${COMMITS}"); do
+            TS="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+            MARKER="${TS} ${i}/${COMMITS}"
+
+            printf '%s daily-commit %s/%s\n' "${TS}" "${i}" "${COMMITS}" >> activity.log
+
+            # Add the marker so this commit also touches the snake file.
+            python3 .github/scripts/snake_tool.py touch contributions-snake.svg "${MARKER}"
+
+            git add activity.log contributions-snake.svg
+            git commit --author="${AUTHOR}" \
+              -m "chore: daily activity ${TODAY} #${i}"
+          done
+
+          git push origin main

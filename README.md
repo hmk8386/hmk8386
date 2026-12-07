@@ -27,7 +27,7 @@
 ### 🐍 Contribution Graph
 
 <p align="center">
-  <img src="https://raw.githubusercontent.com/hmk8386/hmk8386/output/contributions-snake.svg" />
+  <img src="https://raw.githubusercontent.com/hmk8386/hmk8386/main/contributions-snake.svg" />
 </p>
 
 ### 🤝 Let's Connect!
